@@ -13,7 +13,7 @@ import { extractSharpFrames, isVideoFile } from '../../src/io/video.js';
 import { recordCaptureVideo, cameraSupported } from './camera.js';
 import { saveLastCapture, loadLastCapture } from './store.js';
 import { zipStore } from './zip.js';
-import { handleOAuthCallback, sendToArrival, hasToken, focusSignIn, API_BASE } from './arrival.js';
+import { handleOAuthCallback, sendToArrival, hasToken, focusSignIn, API_BASE, ARRIVAL } from './arrival.js';
 import { buildSessionZip, fetchModel } from './session_io.js';
 import { PRESETS, REPO, DISCORD, DATA, ownSet } from './data.js';
 // official demo scenes on the wall that are not bundled presets (Garden, The Lab, Camping)
@@ -537,8 +537,7 @@ function boot() {
   $('about-gh').href = REPO;
   // the feedback channel shows only when this build has one to point at
   if (DISCORD) { $('discord').href = DISCORD; $('discord').hidden = false; }
-  wireAccount();
-  renderAccount();
+  if (ARRIVAL) { wireAccount(); renderAccount(); } else standaloneChrome();
   // the brand: on the home tile view (nothing open) it tells the story —
   // the About sheet; from inside a scene it stays the way back home
   // the card's state lives in the address (?about=1): a refresh keeps it
@@ -636,7 +635,7 @@ function boot() {
   else if (mp.get('model')) restoreSession({ url: mp.get('model'), reconUrl: mp.get('recon') });
   else mountWall();
   // ?admin: the community moderation sheet over the home wall
-  if (mp.has('admin')) {
+  if (ARRIVAL && mp.has('admin')) {
     import('./admin.js').then(({ adminDashboard }) => adminDashboard({
       flash, ownerInfo, presetIds: presetSpaceIds(),
       onClose: () => { history.replaceState(null, '', location.pathname); showHome(); },
@@ -786,6 +785,30 @@ async function lastCaptureTile() {
   return b;
 }
 
+/** A bundled set as a wall tile — what a standalone copy offers where the
+ *  platform's Benchmarks would be. Its photographs ship with the app
+ *  (PRESETS' `bundled`), so it opens and trains with nothing fetched from
+ *  anywhere else. */
+function sampleTile(p) {
+  const b = document.createElement('div');
+  b.className = 'galtile';
+  b.style.cursor = 'pointer';
+  b.dataset.sample = p.id;
+  b.innerHTML = `
+    <i class="galtag">Sample</i>
+    <span class="galname">${esc(p.name)}</span>
+    <span class="galdesc">${esc(p.blurb)}</span>
+    <span class="galmeta">${fmt(p.count)} photos · ${esc(p.kind)}</span>`;
+  const first = presetPhotoList(p, 1)[0];
+  if (first) b.prepend(Object.assign(new Image(), { src: first.url, alt: '' }));
+  b.addEventListener('click', async () => {
+    if (S.picking) { S.pending = p; paintCard(p); return; }
+    await open(p);
+    if (!WALL_FIRST) showDetail(p);
+  });
+  return b;
+}
+
 /** tiles for the local runs library — every training run this device has
  *  started. Finished runs reopen in the viewer straight from their stored
  *  result; interrupted ones stay listed (and deletable) as a record. */
@@ -899,9 +922,10 @@ async function localRunTiles(shares = new Map()) {
     tileMenu(b.querySelector('.run-menu'), [
       viewable && { label: 'View', act: r.sog ? openRun : () => viewFromState(r) },
       (r.sog || retrainable || (r.state && r.recon)) && { label: 'Train', act: () => { S._localRun = r; trainLocalChoice(); } },
+      // (a standalone copy has no share to manage and none to make)
       ...(sh ? shareMenuItems(sh)
-        : r.spaceId ? [{ label: 'Copy link', act: async () => { try { await navigator.clipboard.writeText(shareLinkOf(r.spaceId)); flash('Link copied.', 2500); } catch { flash(shareLinkOf(r.spaceId), 8000); } } }] : []),
-      r.sog && r.recon && !r.spaceId && { label: 'Share', act: () => shareDialog(r) },
+        : (ARRIVAL && r.spaceId) ? [{ label: 'Copy link', act: async () => { try { await navigator.clipboard.writeText(shareLinkOf(r.spaceId)); flash('Link copied.', 2500); } catch { flash(shareLinkOf(r.spaceId), 8000); } } }] : []),
+      ARRIVAL && r.sog && r.recon && !r.spaceId && { label: 'Share', act: () => shareDialog(r) },
       { label: 'Delete', danger: true, act: async () => { await deleteRun(r.id); b.remove(); } },
     ]);
     b.addEventListener('click', () => {
@@ -2016,7 +2040,7 @@ function showHome() {
 /** A restore link failed (file gone, share revoked, a CDN edge caching an
  *  old 403): say it in plain words on a card OVER the mounted home — never
  *  a silent toast over a half-built page. */
-function loadFailed(what, why) {
+function loadFailed(what, why, { tips = true, link = null } = {}) {
   S._viewerOpen = false;
   document.getElementById('share-hero')?.remove();
   dock('');
@@ -2025,14 +2049,16 @@ function loadFailed(what, why) {
   const c = document.createElement('div');
   c.className = 'upcard failcard';
   c.id = 'failcard';
+  // tips: the stale-link advice — wrong for a link that was never going to
+  // load here (a standalone copy); link: { href, label }, the way that works
   c.innerHTML = `
     <b>${esc(what)}</b>
     <p class="fail-why">${esc(why)}</p>
-    <ul class="fail-tips">
+    ${tips ? `<ul class="fail-tips">
       <li><b>The link may be stale.</b> The file behind it moved, expired or is not public.</li>
       <li><b>Reload to retry.</b> A fresh load also clears a stale error cached at the CDN edge.</li>
-    </ul>
-    <div class="upcard-row"><button class="btn btn-accent" id="fail-ok">Got it</button></div>`;
+    </ul>` : ''}
+    <div class="upcard-row">${link ? `<a class="btn btn-outline" href="${esc(link.href)}" target="_blank" rel="noopener">${esc(link.label)}</a>` : ''}<button class="btn btn-accent" id="fail-ok">Got it</button></div>`;
   document.body.appendChild(c);
   c.querySelector('#fail-ok').addEventListener('click', () => c.remove());
 }
@@ -3164,7 +3190,7 @@ function renderControls() {
     sog.addEventListener('click', async () => {
       try {
         const blob = await getSogBlob();
-        flash(`${fmt(S.splats)} splats compressed to ${(blob.size / 1e6).toFixed(1)} MB — Share and Download .sog are instant now.`, 5000);
+        flash(`${fmt(S.splats)} splats compressed to ${(blob.size / 1e6).toFixed(1)} MB — ${ARRIVAL ? 'Share and Download .sog are' : 'Download .sog is'} instant now.`, 5000);
       } catch (e) {
         console.error(e);
         flash(`SOG compression failed: ${e.message}`, 6000);
@@ -3205,7 +3231,7 @@ function renderControls() {
     more.addEventListener('click', continueTraining);
     c.appendChild(more);
   }
-  if (S.share) {
+  if (S.share && ARRIVAL) {
     // a shared creation is also a walkable arrival space — one click away
     const enter = document.createElement('a');
     enter.className = 'cbtn';
@@ -3693,7 +3719,12 @@ function buildExport() {
       ? 'Finish signing in in the Arrival.Space window — or close it and press Share again.'
       : 'The last share is still on its way — one moment.', 8000);
   };
-  if (S.share) {
+  if (!ARRIVAL) {
+    // a standalone copy has nowhere to publish to: the finished run's call to
+    // action is the file itself (.sog, .ply, the session, the photos)
+    wrap.innerHTML = `<button class="cbtn accent btn-share" title="Download this model">${DL_ICON}Download</button>`;
+    wrap.querySelector('button').addEventListener('click', () => shareDialog(null, { downloadsOnly: true }));
+  } else if (S.share) {
     // a scene that is already shared: Share means its link (and the downloads)
     wrap.innerHTML = `<button class="cbtn accent btn-share" title="Share this scene">${SHARE_ICON}Share</button>`;
     wrap.querySelector('button').addEventListener('click', () => shareDialog(null, { link: true }));
@@ -4062,6 +4093,15 @@ async function renderShareThumb() {
 /** ?space=<id>: a shared creation — resolve it (public endpoint, honors the
  *  space's privacy) and present it like a finished run. */
 async function restoreShared(spaceId) {
+  if (!ARRIVAL) {
+    // ?space= names a scene on the platform. This copy cannot resolve one —
+    // say where it opens instead of failing a request it was never allowed
+    S.share = null;
+    loadFailed('Shared scenes open on arrival.space',
+      'This copy of Splat.js runs on its own: it trains and views your own captures, and does not load scenes from the Community wall.',
+      { tips: false, link: { href: `https://arrival.space/splat-js/index.html?space=${encodeURIComponent(spaceId)}`, label: 'Open it there ↗' } });
+    return;
+  }
   try {
     $('start').hidden = true;
     flash('Loading the shared creation …', 120000);
@@ -4147,8 +4187,11 @@ function showDetail(setOrPreset) {
     $('set-avatar').checked = own && !!S.avatarWanted;
     if (!own) S.avatarWanted = false;
   }
-  setStartStyle(!(setOrPreset && setOrPreset.spaceId));
-  if (setOrPreset && setOrPreset.spaceId) {
+  // (the trained model behind View lives on the platform — a standalone copy
+  // has the set's photographs and Start, nothing to view first)
+  const published = ARRIVAL && setOrPreset && setOrPreset.spaceId;
+  setStartStyle(!published);
+  if (published) {
     // a trained model of this benchmark is shared — View opens it, and the
     // published model's train PSNR joins the input facts once resolved
     const view = document.createElement('a');
@@ -4510,11 +4553,19 @@ async function mountWall() {
   try {
     const { fetchGallery, fetchMine } = await import('./share.js');
     const { whoAmI } = await import('./arrival.js');
+    // The platform's half of the wall is asked for only where the platform is
+    // offered (ARRIVAL). And where it is asked and does not answer — offline,
+    // the API down, a host it refuses — the wall still shows what is on THIS
+    // device: it used to vanish whole, finished runs included, because the
+    // gallery request threw.
+    let wallDown = false;
     const [{ items }, capTile, myShares, me] = await Promise.all([
-      fetchGallery({ count: 48 }),   // the API's page cap; the wall shows every listed scene
+      ARRIVAL
+        ? fetchGallery({ count: 48 }).catch(() => { wallDown = true; return { items: [] }; })   // the API's page cap; the wall shows every listed scene
+        : { items: [] },
       lastCaptureTile().catch(() => null),
-      hasToken() ? fetchMine().catch(() => []) : Promise.resolve([]),
-      hasToken() ? whoAmI().catch(() => null) : Promise.resolve(null),
+      ARRIVAL && hasToken() ? fetchMine().catch(() => []) : Promise.resolve([]),
+      ARRIVAL && hasToken() ? whoAmI().catch(() => null) : Promise.resolve(null),
     ]);
     const moderates = !!(me && me.isAdmin);   // a moderator can clear any scene off the wall
     // the run tiles carry the management of the shares they made, so they
@@ -4529,7 +4580,9 @@ async function mountWall() {
     // the presets are benchmarks even for the account that owns them
     const runSpaces = new Set(runTiles.map((t) => t.dataset && t.dataset.spaceId).filter(Boolean));
     for (const it of (myShares || [])) if (!presetIds.has(String(it.id)) && !runSpaces.has(String(it.id))) own.push(creationTile(it, true, { state: shareById.get(String(it.id)) }));
-    if ((!items || !items.length) && !own.length) return;
+    // a standalone copy leads with what it carries itself: the bundled sample set
+    const samples = ARRIVAL ? [] : PRESETS.filter((p) => p.bundled).map(sampleTile);
+    if ((!items || !items.length) && !own.length && !samples.length) return;
     const host = $('gallery');
     // own public shares stay in Community too — that is how everyone else sees the wall
     const rest = items || [];
@@ -4540,27 +4593,38 @@ async function mountWall() {
     // tabs: Benchmarks | Community [| This device]. The chosen tab and the
     // scroll position survive a trip into a scene (sessionStorage), so Back
     // lands on the next tile instead of the top of the page.
-    const tabs = [['bench', 'Benchmarks'], ['community', 'Community']];
+    // (standalone: Sample [| This device] — the same first pane, holding the
+    // bundled set instead of the platform's benchmarks, and no Community)
+    const tabs = ARRIVAL ? [['bench', 'Benchmarks'], ['community', 'Community']] : [['bench', 'Sample']];
     if (own.length) tabs.push(['device', 'This device']);
     host.innerHTML = `<div class="walltabs" id="walltabs" role="tablist">${tabs.map(([k, l]) => `<button type="button" role="tab" data-tab="${k}">${esc(l)}</button>`).join('')}</div>
       ${own.length ? '<div class="galgrid" data-pane="device" hidden></div>' : ''}
       <div class="galgrid" data-pane="bench"></div>
-      <div class="galgrid" data-pane="community" hidden></div>`;   // own content first in the DOM too
+      ${ARRIVAL ? '<div class="galgrid" data-pane="community" hidden></div>' : ''}`;   // own content first in the DOM too
     const pane = (k) => host.querySelector(`[data-pane="${k}"]`);
     for (const it of presets) pane('bench').appendChild(creationTile(it, false, { preset: true }));
-    const more = document.createElement('button');
-    more.type = 'button';
-    more.className = 'btn btn-outline galmore';
-    more.textContent = 'See what people made →';
-    more.addEventListener('click', () => selectWallTab('community', { scrollToTabs: true }));
-    pane('bench').appendChild(more);
-    // your own scenes appear in Community exactly as everyone else sees them —
-    // and there, of all places, is where you want to be able to unlist one
-    if (shares.length) for (const it of shares) {
-      const st = shareById.get(String(it.id));
-      pane('community').appendChild(creationTile(it, !!st, { shared: true, state: st, admin: moderates }));
+    for (const t of samples) pane('bench').appendChild(t);
+    if (wallDown) {
+      // asked, and no answer: say so on both of the platform's panes instead
+      // of "nothing shared yet", which would be a guess
+      const down = '<p class="galempty">The Community wall could not be reached. Your own scenes are under This device.</p>';
+      pane('bench').innerHTML = down;
+      pane('community').innerHTML = down;
+    } else if (ARRIVAL) {
+      const more = document.createElement('button');
+      more.type = 'button';
+      more.className = 'btn btn-outline galmore';
+      more.textContent = 'See what people made →';
+      more.addEventListener('click', () => selectWallTab('community', { scrollToTabs: true }));
+      pane('bench').appendChild(more);
+      // your own scenes appear in Community exactly as everyone else sees them —
+      // and there, of all places, is where you want to be able to unlist one
+      if (shares.length) for (const it of shares) {
+        const st = shareById.get(String(it.id));
+        pane('community').appendChild(creationTile(it, !!st, { shared: true, state: st, admin: moderates }));
+      }
+      else pane('community').innerHTML = '<p class="galempty">Nothing shared yet — yours could be the first.</p>';
     }
-    else pane('community').innerHTML = '<p class="galempty">Nothing shared yet — yours could be the first.</p>';
     if (own.length) for (const t of own) pane('device').appendChild(t);
     host.querySelectorAll('[role="tab"]').forEach((b) => b.addEventListener('click', () => selectWallTab(b.dataset.tab, { scrollToTabs: true })));
     host.addEventListener('click', (e) => { if (e.target.closest('a.galtile')) saveWallState(); }, true);
@@ -5513,6 +5577,28 @@ function deviceLabel() {
   if (!gpu || /^(WebKit|Apple GPU|Software)/i.test(gpu)) return kind;
   // a comma inside, because the stats line itself is separated by · already
   return kind ? `${kind}, ${gpu}` : gpu;
+}
+
+/** A standalone copy (ARRIVAL off — see arrival.js): the platform's corner of
+ *  the header goes, and the sentences that promise publishing say what is
+ *  true here instead. Capture, solve, training, the on-device library and
+ *  the downloads are the same app. */
+function standaloneChrome() {
+  $('acct').hidden = true;
+  const note = document.querySelector('#about .about-note');
+  if (note) {
+    note.innerHTML = '<b>Nothing is uploaded.</b>' +
+      '<span>No server, no cloud, no queue: your photographs are decoded in this page, ' +
+      'solved and trained on your own GPU, and never leave your machine. This copy runs ' +
+      'on its own — no account, no publishing. A finished model is kept on this device ' +
+      'and leaves it only as a file you download.</span>';
+  }
+  const av = document.querySelector('#av-choice small');
+  if (av) {
+    av.textContent = 'An orbit at arm\'s length, arms slightly out. The person is cut out of ' +
+      'every frame before training; afterwards the splat is isolated, fitted to a body model ' +
+      'and packed for download.';
+  }
 }
 
 /** The header's account corner. Signing in is only ever about publishing —

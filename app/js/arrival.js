@@ -18,6 +18,33 @@ const API = `${API_BASE}/api/v1`;
 const LS_CLIENT = `arrival_client:${API_BASE}`;
 const LS_TOKEN = `arrival_token:${API_BASE}`;
 
+/** Is the platform offered on this page at all?
+ *
+ *  The Community wall, sign-in, publishing and shared scenes all need the
+ *  Arrival.Space API to accept this page's origin and its OAuth redirect.
+ *  That holds on arrival.space itself and on a developer's localhost. A copy
+ *  served from anywhere else (a fork on GitHub Pages, a NAS) runs STANDALONE:
+ *  capture, solve, train, the on-device library and the downloads — the
+ *  parts that never talked to a server. The app asks ARRIVAL before it draws
+ *  or calls anything of the platform's, so a standalone copy shows no button
+ *  that can only fail and sends the platform nothing.
+ *
+ *  ?arrival=1 / ?arrival=0 overrides the host rule. Sticky for the browser
+ *  session, like ?mcmc: tiles are real links and would shed a query flag. */
+export const ARRIVAL = (() => {
+  const q = new URLSearchParams(location.search).get('arrival');
+  const asked = q === '0' || q === '1';
+  try {
+    if (asked) sessionStorage.setItem('splatjs_arrival', q);
+    const kept = sessionStorage.getItem('splatjs_arrival');
+    if (kept === '0' || kept === '1') return kept === '1';
+  } catch { /* storage refused: the address and the host decide */ }
+  if (asked) return q === '1';
+  const h = location.hostname;
+  return h === 'arrival.space' || h.endsWith('.arrival.space')
+    || h === 'localhost' || h === '127.0.0.1' || h === '[::1]';
+})();
+
 /** The OAuth popup redirects back to THIS page with ?code=. Call first thing
  *  at boot: in the popup it reports back to the opener and closes; returns
  *  true so the popup skips booting the whole app. */

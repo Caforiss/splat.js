@@ -20,6 +20,8 @@
 //   }
 // status: 'todo' | 'running' | 'done' | 'skipped' | 'failed' | 'rejected'
 
+import { ARRIVAL } from '../js/arrival.js';
+
 export const STAGES = ['matte', 'train', 'landmarks', 'facepass', 'cut', 'facepolish', 'bodyfit', 'bind', 'publish'];
 
 export const STAGE_LABEL = {
@@ -31,7 +33,7 @@ export const STAGE_LABEL = {
   facepolish: 'Polish the face',
   bodyfit: 'Fit the body',
   bind: 'Bind',
-  publish: 'Put on your account',
+  publish: ARRIVAL ? 'Put on your account' : 'Pack the avatar',   // a standalone copy ends at the download (stages/publish.js)
 };
 
 // the same stages as one short word each: the dock's beat row shows all nine
@@ -45,7 +47,7 @@ export const STAGE_BEAT = {
   facepolish: 'Polish',
   bodyfit: 'Body',
   bind: 'Bind',
-  publish: 'Account',
+  publish: ARRIVAL ? 'Account' : 'Package',
 };
 
 export function newManifest(source = {}) {

@@ -93,6 +93,7 @@ export const PRESETS = [
   },
   {
     id: 'synthetic', name: 'Synthetic Corner',
+    bundled: true,   // its photographs ship in the repository (data/synthetic) — a standalone copy offers it as its sample
     spaceId: '42485456_9715',
     kind: 'Rendered test set',
     origin: '12 rendered views — the clean case.',
