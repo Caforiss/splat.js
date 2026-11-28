@@ -33,6 +33,9 @@ step: the whole pipeline is vanilla ES modules on WebGPU, running in a tab.
 
 **Live: https://arrival.space/splat-js**
 
+This fork, served by GitHub Pages as a [standalone copy](#host-your-own-copy):
+https://caforiss.github.io/splat.js/app/
+
 Drop 20 to 200 overlapping photos of one place into the app, or a video, or
 capture straight from the device camera, or start from one of the bundled
 test sets. The gear next to **Start training** holds one-knob presets
@@ -74,6 +77,28 @@ node serve.mjs 8734
 
 A clone bundles the synthetic test set; the photo sets are served on the
 hosted demo.
+
+### Host your own copy
+
+It is a static site, so any static host serves it as it is. On GitHub Pages:
+fork, then **Settings → Pages → Deploy from a branch → `main`, `/ (root)`**.
+The app is at `https://<you>.github.io/<repo>/app/` (the root address forwards
+there). Every URL in the app is relative, so the project subpath needs no
+configuration, and the empty `.nojekyll` at the repository root tells Pages to
+publish the files untouched.
+
+A copy on any host other than arrival.space or localhost runs **standalone**.
+The Community wall, sign-in, publishing and shared-scene links belong to the
+Arrival.Space platform, so a standalone copy leaves them out and sends the
+platform nothing. Everything else is the same app: capture, the camera solve,
+training, the on-device library and the `.sog` / `.ply` downloads. Where the
+Benchmarks would be it offers the bundled synthetic set as a sample.
+`?arrival=1` (or `?arrival=0`) overrides the host rule for the browser
+session; the rule itself is `ARRIVAL` in `app/js/arrival.js`.
+
+Avatar mode fetches its matting and landmark runtimes (onnxruntime-web,
+MediaPipe) from cdn.jsdelivr.net when it is first used. Where that host is
+out of reach the run continues as a plain scene.
 
 ### Requirements
 
