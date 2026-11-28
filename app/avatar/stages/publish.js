@@ -13,7 +13,11 @@
 // <user>/splat_avatar_<hash>_<stamp>.glb, writes the sibling config, inserts
 // the row and assigns it). Sign-in needs a click (the OAuth popup can only open
 // inside one), so this stage draws the button and waits for it.
-import { getToken, api, uploadFile, hasToken, forgetRevokedToken } from '../../js/arrival.js';
+//
+// THE PACKAGE (a standalone copy — ARRIVAL off, see js/arrival.js): there is no
+// account to put it on, so the stage ends at the download. Same zip as the
+// other two endings offer; nothing is uploaded and nobody is asked to sign in.
+import { getToken, api, uploadFile, hasToken, forgetRevokedToken, ARRIVAL } from '../../js/arrival.js';
 
 export const id = 'publish';
 export const needs = ['bind'];
@@ -79,6 +83,18 @@ export async function run(ctx, manifest, hooks) {
       wireDownload(body, { name, ply, bin, fit, glb, sog, thumb });
     }
     return { handedOff: true, format: 'ply', note: 'handed to the rigger' };
+  }
+
+  // ── standalone: the package is the ending ───────────────────────────────
+  if (!ARRIVAL) {
+    if (body) {
+      body.innerHTML = `<div class="upcard-row"><p class="fine">Splat ${sog ? `${fmtMB(sog.size)} (SOG, from ${fmtMB(ply.size)})` : fmtMB(ply.size)} · binding ${fmtMB(bin.byteLength)} · rig ${fmtMB(glb.byteLength)}. The package holds the splat, its rig and the binding.</p>
+        <span style="display:flex;gap:8px"><button class="btn btn-accent" id="av-dl">Download package</button></span></div>
+        <p class="fine" id="av-status"></p>`;
+      wireDownload(body, { name, ply, bin, fit, glb, sog, thumb });
+    }
+    log('standalone copy: the avatar package is ready to download (no account here)');
+    return { packaged: true, format: sog ? 'sog' : 'ply', note: 'package ready to download' };
   }
 
   // the button — and the download, for anyone who wants the package instead

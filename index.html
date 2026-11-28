@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Splat.js</title>
+<!-- The app lives in app/. This page only forwards the repository's root URL
+     there: a static host such as GitHub Pages serves the root as it is, and
+     the root holds no page of its own. Query and hash travel along, so
+     ?model= and friends work from the short address too. -->
+<script>location.replace('app/' + location.search + location.hash);</script>
+<noscript><meta http-equiv="refresh" content="0; url=app/"></noscript>
+</head>
+<body>
+<p><a href="app/">Open Splat.js</a></p>
+</body>
+</html>
